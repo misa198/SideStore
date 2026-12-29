@@ -1,0 +1,39 @@
+name: Build patched SideStore
+
+on:
+  workflow_dispatch:
+  # workflow_dispatch only shows up once this file is on the default branch,
+  # so pushing to this branch also starts a build.
+  push:
+    branches: [patched-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - run: brew install ldid xcbeautify
+
+      # The SideSign submodule points at upstream SideStore/SideSign,
+      # so its changes are applied here instead of being committed.
+      - name: Apply SideSign patch
+        run: git -C Dependencies/SideSign apply "$GITHUB_WORKSPACE/patches/SideSign.patch"
+
+      - name: Test SideSign
+        run: swift test --package-path Dependencies/SideSign
+
+      - name: Build IPA
+        run: make build fakesign ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SideStore
+          path: SideStore.ipa
+          if-no-files-found: error
